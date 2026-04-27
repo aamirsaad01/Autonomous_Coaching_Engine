@@ -1,0 +1,13 @@
+# Ignore secrets and cache
+*.pyc
+__pycache__/
+.env
+.venv/
+.venv312/
+venv/
+*.egg-info/
+.DS_Store
+.idea/
+*.log
+.pytest_cache/
+htmlcov/

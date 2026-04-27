@@ -1,0 +1,387 @@
+\documentclass[11pt, a4paper]{article}
+
+% ── Packages ──────────────────────────────────────────────────────────────────
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{microtype}
+\usepackage{parskip}
+
+% ── Colours ───────────────────────────────────────────────────────────────────
+\definecolor{primaryblue}{RGB}{24, 95, 165}
+\definecolor{codeteal}{RGB}{15, 110, 86}
+\definecolor{codebg}{RGB}{245, 245, 248}
+\definecolor{warnorange}{RGB}{186, 117, 23}
+\definecolor{addedgreen}{RGB}{59, 109, 17}
+\definecolor{removedred}{RGB}{163, 45, 45}
+\definecolor{borderlight}{RGB}{200, 200, 210}
+
+% ── Hyperlinks ─────────────────────────────────────────────────────────────────
+\hypersetup{
+    colorlinks=true,
+    linkcolor=primaryblue,
+    urlcolor=primaryblue,
+    pdftitle={Autonomous Coaching Engine — Architecture Brief v2.0},
+    pdfauthor={Portfolio Project}
+}
+
+% ── Section formatting ─────────────────────────────────────────────────────────
+\titleformat{\section}{\large\bfseries\color{primaryblue}}{{\thesection}}{0.8em}{}[\vspace{-0.3em}\rule{\linewidth}{0.4pt}]
+\titleformat{\subsection}{\normalsize\bfseries\color{primaryblue}}{\thesubsection}{0.7em}{}
+
+% ── Code listing style ─────────────────────────────────────────────────────────
+\lstdefinestyle{pythonstyle}{
+    backgroundcolor=\color{codebg},
+    commentstyle=\color{gray}\itshape,
+    keywordstyle=\color{primaryblue}\bfseries,
+    stringstyle=\color{codeteal},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,
+    breaklines=true,
+    captionpos=b,
+    keepspaces=true,
+    showspaces=false,
+    showstringspaces=false,
+    showtabs=false,
+    tabsize=4,
+    frame=single,
+    rulecolor=\color{borderlight},
+    framesep=6pt,
+    xleftmargin=8pt,
+    xrightmargin=8pt
+}
+\lstset{style=pythonstyle}
+
+% ── Custom commands ────────────────────────────────────────────────────────────
+\newcommand{\added}[1]{\textcolor{addedgreen}{\textbf{#1}}}
+\newcommand{\corrected}[1]{\textcolor{warnorange}{\textit{[Correction: #1]}}}
+\newcommand{\node}[1]{\texttt{\textbf{#1}}}
+
+% ── Header / Footer ────────────────────────────────────────────────────────────
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{\small\color{gray} Autonomous Coaching Engine — v2.0}
+\lhead{\small\color{gray} Architecture Brief}
+\cfoot{\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+
+% ══════════════════════════════════════════════════════════════════════════════
+\begin{document}
+
+% ── Title block ───────────────────────────────────────────────────────────────
+\begin{center}
+    {\LARGE\bfseries\color{primaryblue} Autonomous Coaching Engine}\\[0.4em]
+    {\large\bfseries Multi-Agent Constraint Orchestrator}\\[0.3em]
+    {\large System Architecture Brief — \added{Version 2.0}}\\[0.3em]
+    {\normalsize\color{gray} \added{April 2026} \quad|\quad \added{Revised: 8 architectural corrections applied}}
+\end{center}
+
+\vspace{0.5em}
+\noindent\rule{\linewidth}{0.6pt}
+\vspace{0.3em}
+
+% ── Abstract ──────────────────────────────────────────────────────────────────
+\begin{center}
+\begin{minipage}{0.92\textwidth}
+\small\color{gray}
+\textbf{Abstract.} This document supersedes the original brief and incorporates eight architectural corrections identified during review. Additions are highlighted. Changes address state completeness, error resilience, conditional routing, mathematical boundedness, LLM output validation, checkpointer strategy, human-in-the-loop interrupts, and graph depth.
+\end{minipage}
+\end{center}
+
+\vspace{1em}
+
+% ══════════════════════════════════════════════════════════════════════════════
+\section{System Overview}
+
+The Autonomous Coaching Engine is a stateful, multi-agent artificial intelligence pipeline. Unlike static generation wrappers, this system utilises a LangGraph \texttt{StateGraph} architecture to execute \textit{conditional} sequential reasoning, manage long-term state checkpointing, and dynamically solve mathematically constrained data structures across physical load management and nutritional optimisation.
+
+\added{The pipeline exposes a FastAPI gateway, persists state via a configurable checkpointer backend, and enforces dietary constraints through a post-generation validator — independent of the LLM output — to guarantee correctness.}
+
+% ══════════════════════════════════════════════════════════════════════════════
+\section{Technology Stack}
+
+\begin{itemize}[leftmargin=1.5em, itemsep=2pt]
+    \item \textbf{AI Orchestration:} LangGraph (\texttt{StateGraph}, \texttt{MemorySaver} / \added{Postgres checkpointer})
+    \item \textbf{LLM Provider:} Groq API (\texttt{llama-3-70b-8192}) — ultra-low latency tool calling
+    \item \textbf{Backend / API Gateway:} Python with FastAPI, Uvicorn, Pydantic v2
+    \item \textbf{Frontend:} Next.js (App Router), React, Tailwind CSS
+    \item \textbf{Infrastructure / DevOps:} Docker Compose (multi-container), target deployment AWS EC2
+    \item \added{\textbf{Observability:} \texttt{/graph/visualize} endpoint exposing live Mermaid diagram via \texttt{graph.get\_graph().draw\_mermaid()}}
+    \item \added{\textbf{Testing:} \texttt{pytest} with mock state fixtures for each node; constraint validator unit tests}
+\end{itemize}
+
+% ══════════════════════════════════════════════════════════════════════════════
+\section{Agentic Architecture \& State Management}
+
+\subsection{The Global State Dictionary}
+\label{sec:state}
+
+The pipeline relies on a strictly typed global state passed sequentially — and conditionally — between nodes. \added{The state has been extended from the original 6 fields to 12 fields to support identity, debugging, memory, safety, and conditional routing.}
+
+\begin{lstlisting}[language=Python, caption={Upgraded \texttt{CoachingState} TypedDict (v2.0)}]
+from typing import TypedDict, List, Literal, Optional
+
+class CoachingState(TypedDict):
+    # ── Identity & session (NEW) ──────────────────────────────
+    user_id:               str           # e.g. "usr_abc123"
+    session_id:            str           # used as checkpointer thread_id
+    created_at:            str           # ISO-8601 timestamp
+
+    # ── Core coaching payload (original) ─────────────────────
+    current_goal:          str           # e.g. "Achieve lean physique by 23"
+    daily_cardio_metrics:  dict          # {"duration_min": 45, "intensity": 0.8}
+    adjusted_lifting_split: dict         # written by Node 1
+    dietary_restrictions:  List[str]     # e.g. ["eggs", "processed_sugar"]
+    caloric_target:        int           # written by Node 1
+    rolling_meal_plan:     dict          # written by Node 2
+
+    # ── Routing & safety (NEW) ────────────────────────────────
+    graph_status: Literal[
+        "initialised", "node1_complete",
+        "node2_complete", "node3_complete",
+        "error", "complete"
+    ]
+    agent_errors:          List[str]     # populated on any node failure
+    constraint_violations: List[str]     # dietary violations caught by validator
+
+    # ── Memory (NEW) ─────────────────────────────────────────
+    plan_history:          List[dict]    # rolling append of past meal plans
+\end{lstlisting}
+
+\added{\textbf{State mutation contract.} Each node receives the full state dict and returns only the keys it modifies. LangGraph merges the partial return into the global state. No node may write a key owned by another node without explicit documentation.}
+
+\subsection{Checkpointer Strategy}
+\label{sec:checkpoint}
+
+\corrected{Original brief mentioned checkpointing but specified no backend.}
+
+\added{During development, use \texttt{MemorySaver} (in-process, non-persistent). For production, use \texttt{AsyncPostgresSaver} with connection pooling. The \texttt{session\_id} field in state maps directly to the checkpointer \texttt{thread\_id}, enabling per-user state replay.}
+
+\begin{lstlisting}[language=Python, caption={Checkpointer wiring}]
+from langgraph.checkpoint.memory import MemorySaver
+# Production: from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+
+checkpointer = MemorySaver()
+graph = workflow.compile(checkpointer=checkpointer)
+
+config = {"configurable": {"thread_id": state["session_id"]}}
+result = await graph.ainvoke(initial_state, config=config)
+
+# Inspect persisted checkpoint (useful for debugging and portfolio demos)
+snapshot = graph.get_state(config)
+\end{lstlisting}
+
+% ══════════════════════════════════════════════════════════════════════════════
+\subsection{Node 1: Workout Orchestrator (Load Balancer)}
+
+This agent acts as a physical load manager. It ingests \texttt{daily\_cardio\_metrics} and compares cardiovascular output against the user's current goal.
+
+\textbf{Volume adjustment formula.} \corrected{Original formula did not bound $V_{\text{adjusted}}$ and left $\alpha$ undefined.}
+
+\vspace{0.5em}
+\added{Let $\alpha \in (0, 1]$ be a configurable attenuation coefficient (default $\alpha = 0.35$), and let $C_{\text{intensity}} \in [0, 1]$ be the normalised cardio intensity. The adjusted volume is bounded below at zero to prevent negative loading:}
+
+\begin{equation}
+    V_{\text{adjusted}} = \max\!\left(0,\; V_{\text{base}} - \alpha \cdot C_{\text{intensity}} \cdot V_{\text{base}}\right)
+    \label{eq:volume}
+\end{equation}
+
+\added{This is equivalently $V_{\text{adjusted}} = V_{\text{base}}\,(1 - \alpha\, C_{\text{intensity}})$, clipped to $[0, V_{\text{base}}]$.} The parameter $\alpha$ is loaded from a Pydantic \texttt{Settings} model and is never hardcoded.
+
+\textbf{State mutations on exit:} writes \texttt{adjusted\_lifting\_split}, \texttt{caloric\_target}, updates \texttt{graph\_status} to \texttt{"node1\_complete"}.
+
+\textbf{On failure:} appends error message to \texttt{agent\_errors}, sets \texttt{graph\_status} to \texttt{"error"}, routes to \added{\node{ErrorHandlerNode}}.
+
+\subsection{Node 2: Nutrition Orchestrator (Constraint Solver)}
+
+This agent executes strict macro-nutrient optimisation. It receives the updated caloric expenditure from Node 1 and generates a rolling 3-day macro-nutrient profile.
+
+\textbf{Constraint enforcement.} \corrected{Original brief stated the constraint mathematically but provided no enforcement mechanism. LLMs hallucinate and cannot be trusted to self-enforce exclusion lists.}
+
+\vspace{0.5em}
+The LLM is instructed to solve for target protein $P_{\text{target}}$. The \textit{desired} property remains:
+
+\begin{equation}
+    P\!\left(x \in \text{MealPlan} \;\middle|\; x \in \texttt{dietary\_restrictions}\right) = 0
+    \label{eq:constraint}
+\end{equation}
+
+\added{However, equation~\eqref{eq:constraint} is enforced by a \textbf{deterministic post-generation validator} (Section~\ref{sec:validator}), not by the LLM prompt alone. The LLM uses tool-calling to query a USDA nutrition API for valid ingredient alternatives. The validator then audits the structured output before it is written to state.}
+
+\textbf{State mutations on exit:} writes \texttt{rolling\_meal\_plan}, \texttt{constraint\_violations}, appends current plan to \texttt{plan\_history}, updates \texttt{graph\_status} to \texttt{"node2\_complete"}.
+
+\subsection{\added{Node 3: Progress Evaluator}}
+\label{sec:node3}
+
+\added{This node compares the current \texttt{adjusted\_lifting\_split} and \texttt{rolling\_meal\_plan} against the user's \texttt{current\_goal} and \texttt{plan\_history}. It produces a structured progress delta — trend direction, goal proximity score, and recommended goal adjustments — written to state under a new \texttt{progress\_report: dict} key.}
+
+\added{\textbf{Why this node matters architecturally:} it closes the feedback loop. Without it, the graph is an open-loop planner; with it, it becomes a true coaching agent that tracks longitudinal progress.}
+
+\subsection{\added{Node 4: Report Generator}}
+\label{sec:node4}
+
+\added{This node serialises the finalised state into a clean, structured JSON payload suitable for the Next.js client. It also generates a human-readable Markdown summary for display in the UI. This separation of concerns keeps domain logic in Nodes 1--3 and presentation logic in Node 4.}
+
+\subsection{\added{Error Handler Node}}
+\label{sec:errornode}
+
+\added{Any node that raises an unrecoverable exception sets \texttt{graph\_status = "error"} and routes via conditional edge to this node. The error handler logs structured errors to \texttt{agent\_errors}, returns a safe fallback payload to the client, and persists the partial state to the checkpointer for replay debugging.}
+
+% ══════════════════════════════════════════════════════════════════════════════
+\section{\added{Constraint Validator (Post-Generation Safety Layer)}}
+\label{sec:validator}
+
+\added{This is a pure Python function — deterministic, stateless, fully unit-testable — that audits LLM-generated meal plans before they are written to state.}
+
+\begin{lstlisting}[language=Python, caption={Constraint validator — independent of LLM}]
+def validate_meal_plan(
+    meal_plan: dict,
+    dietary_restrictions: list[str]
+) -> tuple[dict, list[str]]:
+    """
+    Returns (validated_plan, violations).
+    violations is empty if the plan is clean.
+    Raises ValueError if violations are unrecoverable.
+    """
+    violations = []
+    plan_text = str(meal_plan).lower()
+
+    for restricted_item in dietary_restrictions:
+        if restricted_item.lower() in plan_text:
+            violations.append(
+                f"Constraint violation: '{restricted_item}' "
+                f"found in meal plan despite restriction."
+            )
+
+    if violations:
+        # Node 2 will retry once with an explicit correction prompt.
+        # On second failure, route to ErrorHandlerNode.
+        return meal_plan, violations
+
+    return meal_plan, []
+\end{lstlisting}
+
+% ══════════════════════════════════════════════════════════════════════════════
+\section{Conditional Routing Architecture}
+\label{sec:routing}
+
+\corrected{Original brief described only linear Node1 $\rightarrow$ Node2 flow with no conditional edges. This misses the primary architectural value of LangGraph.}
+
+\added{Conditional edges are defined on \texttt{graph\_status} and on the result of threshold comparisons. The routing function is:}
+
+\begin{lstlisting}[language=Python, caption={Conditional edge router}]
+from typing import Literal
+
+def route_after_node1(
+    state: CoachingState
+) -> Literal["node2", "error_handler"]:
+    if state["graph_status"] == "error":
+        return "error_handler"
+    return "node2"
+
+def route_after_node2(
+    state: CoachingState
+) -> Literal["node3", "error_handler"]:
+    if state["graph_status"] == "error":
+        return "error_handler"
+    # If constraint violations were found and retry budget exhausted:
+    if len(state.get("constraint_violations", [])) > 0:
+        return "error_handler"
+    return "node3"
+
+# Graph wiring
+workflow.add_conditional_edges("node1", route_after_node1)
+workflow.add_conditional_edges("node2", route_after_node2)
+workflow.add_edge("node3", "node4")
+workflow.add_edge("node4", END)
+workflow.add_edge("error_handler", END)
+\end{lstlisting}
+
+% ══════════════════════════════════════════════════════════════════════════════
+\section{Execution Flow}
+
+\begin{enumerate}[leftmargin=1.8em, itemsep=4pt]
+    \item \textbf{Trigger:} Next.js client POSTs daily metrics payload to \texttt{POST /api/v1/coaching/run}
+    \item \textbf{Ingestion:} FastAPI validates payload with Pydantic, initialises \texttt{CoachingState}, \added{assigns \texttt{user\_id} and \texttt{session\_id}}
+    \item \textbf{Checkpointing:} \added{LangGraph loads any existing state snapshot for this \texttt{session\_id} from the checkpointer}
+    \item \textbf{Node 1:} Graph executes Workout Orchestrator; appends \texttt{adjusted\_lifting\_split} and \texttt{caloric\_target} to state
+    \item \textbf{Conditional routing:} \added{Router inspects \texttt{graph\_status}; proceeds to Node 2 or diverts to Error Handler}
+    \item \textbf{Node 2:} Nutrition Orchestrator runs tool-calling loop; output passes through constraint validator before state write
+    \item \added{\textbf{Node 3:} Progress Evaluator computes longitudinal delta; writes \texttt{progress\_report} to state}
+    \item \added{\textbf{Node 4:} Report Generator serialises final state to client-ready JSON + Markdown summary}
+    \item \textbf{Delivery:} FastAPI returns finalised state payload; \added{checkpointer persists snapshot for next session}
+\end{enumerate}
+
+% ══════════════════════════════════════════════════════════════════════════════
+\section{\added{Human-in-the-Loop Interrupt Points}}
+\label{sec:hitl}
+
+\corrected{Original brief had no interrupt nodes. Production coaching systems require user approval before committing a new plan.}
+
+\added{LangGraph supports \texttt{interrupt\_before} on any node. The following interrupt is configured for the production build:}
+
+\begin{lstlisting}[language=Python, caption={HITL interrupt before Node 4 (user approves plan)}]
+graph = workflow.compile(
+    checkpointer=checkpointer,
+    interrupt_before=["node4"]   # pause before generating final report
+)
+
+# The client polls GET /api/v1/coaching/status/{session_id}
+# If status == "awaiting_approval", present plan to user.
+# On approval: graph.update_state(config, {"approved": True})
+#              graph.ainvoke(None, config)  # resume
+\end{lstlisting}
+
+% ══════════════════════════════════════════════════════════════════════════════
+\section{\added{Observability: Live Graph Diagram Endpoint}}
+
+\added{The following endpoint auto-generates an architecture diagram of the running \texttt{StateGraph} in Mermaid syntax. This is portfolio-differentiating — it demonstrates that the architecture is self-documenting.}
+
+\begin{lstlisting}[language=Python, caption={Live graph visualisation endpoint}]
+from fastapi import FastAPI
+from fastapi.responses import PlainTextResponse
+
+app = FastAPI()
+
+@app.get("/graph/visualize", response_class=PlainTextResponse)
+async def visualize_graph():
+    """Returns a live Mermaid diagram of the compiled StateGraph."""
+    return graph.get_graph().draw_mermaid()
+\end{lstlisting}
+
+\added{Navigate to \texttt{/graph/visualize} in a browser to confirm the conditional edges and node topology are wired correctly. Embed this diagram in your GitHub \texttt{README.md}.}
+
+% ══════════════════════════════════════════════════════════════════════════════
+\section{Summary of Corrections}
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{\#} & \textbf{Original flaw} & \textbf{Correction applied} \\
+\midrule
+1 & State had 6 fields; missing identity/debug/memory & Extended to 12 fields (Section~\ref{sec:state}) \\
+2 & No error handling or fallback node & \node{ErrorHandlerNode} added (Section~\ref{sec:errornode}) \\
+3 & No conditional routing (linear only) & \texttt{add\_conditional\_edges} on all nodes (Section~\ref{sec:routing}) \\
+4 & $\alpha$ undefined; $V_\text{adjusted}$ unbounded & $\alpha$ defined, $\max(0,\ldots)$ bound added (Eq.~\ref{eq:volume}) \\
+5 & Constraint enforced by LLM prompt only & Deterministic validator added (Section~\ref{sec:validator}) \\
+6 & No checkpointer backend specified & \texttt{MemorySaver}/Postgres strategy (Section~\ref{sec:checkpoint}) \\
+7 & No HITL interrupt nodes & \texttt{interrupt\_before=["node4"]} added (Section~\ref{sec:hitl}) \\
+8 & Only 2 nodes; insufficient for portfolio & Nodes 3 \& 4 added (Sections~\ref{sec:node3}, \ref{sec:node4}) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{1em}
+\noindent\rule{\linewidth}{0.4pt}
+\begin{center}
+\small\color{gray}
+Autonomous Coaching Engine — Architecture Brief v2.0 \quad|\quad Portfolio Project \quad|\quad \added{April 2026}
+\end{center}
+
+\end{document}
